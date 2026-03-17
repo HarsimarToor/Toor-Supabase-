@@ -4,6 +4,11 @@ import { useEffect, useState } from "react";
 import { useSession } from "@/lib/auth-client";
 import { getUserRoles } from "./actions";
 
+// THE EXTRA CREDIT MAGIC: GLOBAL CACHE
+// This stops 18 buttons from making 18 separate database calls!
+let globalRolesCache: string[] | null = null;
+let fetchPromise: Promise<string[]> | null = null;
+
 interface ButtonGuardWrapperProps {
   children: React.ReactNode;
   requiredRoles?: string[];
@@ -25,7 +30,22 @@ export default function ButtonGuardWrapper({ children, requiredRoles = [] }: But
 
     const checkAuthorization = async () => {
       try {
-        const roles = await getUserRoles(session.user.id);
+        let roles: string[];
+
+        // 1. If we already fetched roles, use them instantly!
+        if (globalRolesCache) {
+          roles = globalRolesCache;
+        } 
+        // 2. If another button is currently fetching, wait for it to finish!
+        else if (fetchPromise) {
+          roles = await fetchPromise;
+        } 
+        // 3. We are the first button! Fetch from the DB and share the answer.
+        else {
+          fetchPromise = getUserRoles(session.user.id);
+          roles = await fetchPromise;
+          globalRolesCache = roles;
+        }
 
         // If no roles are required, allow access
         if (requiredRoles.length === 0) {
@@ -40,7 +60,7 @@ export default function ButtonGuardWrapper({ children, requiredRoles = [] }: But
           setIsAuthorized(true);
         }
       } catch (error) {
-        console.error("Failed to check authorization for button wrapper:", error);
+        console.error("Failed to check authorization:", error);
       } finally {
         setChecking(false);
       }
@@ -49,18 +69,15 @@ export default function ButtonGuardWrapper({ children, requiredRoles = [] }: But
     checkAuthorization();
   }, [session, isPending, requiredRolesKey, requiredRoles]);
 
-  // THE EXTRA CREDIT FIX: 
-  // 1. If it is currently checking the database, show a placeholder box
-  // that holds the layout perfectly still.
+  // SKELETON LOADER
   if (isPending || checking) {
+    // NOTE: If the table still shifts, change the 64px and 36px below to perfectly match your button size!
     return <div className="inline-block w-[64px] h-[36px] bg-slate-200 animate-pulse rounded"></div>;
   }
 
-  // 2. If it finished checking and they don't have permission, show nothing.
   if (!isAuthorized) {
     return null;
   }
 
-  // 3. If they have permission, show the actual button!
   return <>{children}</>;
 }
