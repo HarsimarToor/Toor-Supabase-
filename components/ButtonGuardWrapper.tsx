@@ -49,9 +49,18 @@ export default function ButtonGuardWrapper({ children, requiredRoles = [] }: But
     checkAuthorization();
   }, [session, isPending, requiredRolesKey, requiredRoles]);
 
-  if (isPending || checking || !isAuthorized) {
+  // THE EXTRA CREDIT FIX: 
+  // 1. If it is currently checking the database, show a placeholder box
+  // that holds the layout perfectly still.
+  if (isPending || checking) {
+    return <div className="inline-block w-[64px] h-[36px] bg-slate-200 animate-pulse rounded"></div>;
+  }
+
+  // 2. If it finished checking and they don't have permission, show nothing.
+  if (!isAuthorized) {
     return null;
   }
 
+  // 3. If they have permission, show the actual button!
   return <>{children}</>;
 }
